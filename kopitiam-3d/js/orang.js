@@ -52,17 +52,23 @@ const RAPI = {}; // bagian yang sudah jadi geometri + tekstur
 function siapkan(n, M) {
   if (RAPI[n]) return RAPI[n]; const { I, geo, gbr } = BAG[n], B = buf(geo), nv = I.nv, p = new Int16Array(B, 0, nv * 3), P = new Float32Array(nv * 3); for (let i = 0; i < nv; i++) { P[i * 3] = p[i * 3] / 32767; P[i * 3 + 1] = p[i * 3 + 1] / 32767 + .92; P[i * 3 + 2] = p[i * 3 + 2] / 32767; }
   const u8 = (o, k) => B.slice(o, o + k), at = { position: new T.BufferAttribute(P, 3), uv: new T.BufferAttribute(new Uint16Array(u8(nv * 6, nv * 4)), 2, true), normal: new T.BufferAttribute(new Int8Array(u8(nv * 10, nv * 4)), 4, true), skinIndex: new T.BufferAttribute(new Uint8Array(u8(nv * 14, nv * 4)), 4), skinWeight: new T.BufferAttribute(new Uint8Array(u8(nv * 18, nv * 4)), 4, true) };
+  if (I.n[0] === 'b') { const a = new Uint8Array(B, nv * 10, nv * 4), t = new Uint8Array(nv); for (let i = 0; i < nv; i++) t[i] = a[i * 4 + 3] * 2; at.tutup = new T.BufferAttribute(t, 1, true); } // bagian baju yang tertutup kerudung
   let o = nv * 22; const G3 = I.lod.map(k => { const g = new T.BufferGeometry(); for (const a in at) g.setAttribute(a, at[a]); g.setIndex(new T.BufferAttribute(new Uint16Array(u8(o, k * 2)), 1)); g.boundingSphere = new T.Sphere(new T.Vector3(0, .95, 0), 1.3); g.boundingBox = new T.Box3(new T.Vector3(-1, -.1, -1), new T.Vector3(1, 2.2, 1)); o += k * 2; return g; });
   const tx = (s, srgb) => { if (!s) return null; const t = new T.Texture(); t.flipY = false; t.anisotropy = M.low ? 2 : 6; if (srgb) t.colorSpace = T.SRGBColorSpace; const im = new Image(); im.onload = () => { let g = im; if (M.low) { g = document.createElement('canvas'); g.width = im.width / 2; g.height = im.height / 2; g.getContext('2d').drawImage(im, 0, 0, g.width, g.height); } t.image = g; t.needsUpdate = true; r.kurang--; }; r.kurang++; im.src = 'data:image/webp;base64,' + s; return t; };
   const r = RAPI[n] = { I, geo: G3, kurang: 0 }; r.map = tx(gbr[0], true); r.nrm = M.low ? null : tx(gbr[1]); r.msk = tx(gbr[2]); BAG[n].gbr = BAG[n].geo = null; return r;
 }
 const PUTIH = new T.Color(1, 1, 1);
 /* Satu program dipakai semua orang: warna baju (A), bawahan (B), kulit (K), dan motif batik diatur per orang. */
-function bahan(r, w, kepala) {
+function bahan(r, w, kepala, sandar) {
   const m = new T.MeshStandardMaterial({ map: r.map, normalMap: r.nrm, roughness: 1, metalness: 0, side: T.DoubleSide, alphaTest: r.I.alfa ? .42 : 0 }); if (r.nrm) m.normalScale.set(kepala ? .8 : 1, kepala ? -.8 : -1);
-  const c = (h, d) => h != null ? new T.Color(h) : d ? new T.Color().setRGB(d[0], d[1], d[2]) : PUTIH, U = m.userData.u = { uMsk: { value: r.msk }, uA: { value: c(w.A, r.I.A) }, uB: { value: c(w.B, r.I.B) }, uK: { value: w.K || PUTIH }, uM: { value: c(w.M) }, uTipe: { value: w.motif || 0 } };
+  const c = (h, d) => h != null ? new T.Color(h) : d ? new T.Color().setRGB(d[0], d[1], d[2]) : PUTIH, U = m.userData.u = { uMsk: { value: r.msk }, uA: { value: c(w.A, r.I.A) }, uB: { value: c(w.B, r.I.B) }, uK: { value: w.K || PUTIH }, uM: { value: c(w.M) }, uTipe: { value: w.motif || 0 }, uSandar: { value: sandar }, uRapat: { value: w.rapat || 0 } };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIkat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvIkat = position;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+varying vec3 vIkat; uniform vec4 uSandar;${kepala ? '' : ' attribute float tutup; uniform float uRapat;'}`).replace('#include <begin_vertex>', `#include <begin_vertex>
+vIkat = position;${kepala ? '' : ' transformed -= normal * (tutup * uRapat);'}`)
+      // sandaran kursi menahan punggung dan kain: titik di belakang bidang sandaran ditarik ke depannya
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+{ float a = uSandar.x + uSandar.y * max(transformed.y, .65), h = clamp(.5 + .5 * (a - transformed.z) / .02, 0., 1.); transformed.z = mix(transformed.z, mix(transformed.z, a, h) + .02 * h * (1. - h), uSandar.z * (1. - smoothstep(uSandar.w, uSandar.w + .1, transformed.y))); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vIkat; uniform sampler2D uMsk; uniform vec3 uA, uB, uK, uM; uniform float uTipe; vec3 msk;
 float batik(vec2 p){ float k=uTipe<1.5?21.:uTipe<2.5?15.:26.,b=1.-smoothstep(.22,.6,fwidth(p.x*k)+fwidth(p.y*k)),v; // memudar di kejauhan supaya tidak berkedip
@@ -123,9 +129,9 @@ class Orang {
     if (d.k === 'kFA10' && d.b !== 'bFA10') d.k = 'kBF01'; if ((d.b === 'bFA10' && d.k !== 'kFA10') || (d.b === 'bFA06' && d.k !== 'kFA06')) d.b = 'bFA09';
     this.R = G.rk[d.g]; this.Q = new Float32Array(N * 4); this.P = new Float32Array(3); this.D = new Float32Array(N * 4); this.DP = new Float32Array(3); this.S = new Float32Array(N * 4); this.SP = new Float32Array(3); this.WQ = new Float32Array(N * 4); this.WP = new Float32Array(N * 3);
     this.arr = new Float32Array(1024); this.btex = new T.DataTexture(this.arr, 16, 16, T.RGBAFormat, T.FloatType); this.btex.needsUpdate = true; const sk = { boneTexture: this.btex, frame: -1, update() {}, dispose() {}, boneTextureSize: 16 };
-    this.root = new T.Group(); this.root.scale.set(d.t * d.l, d.t, d.t * d.l); this.bagian = [];
-    const pasang = (n, w, kepala) => { const r = siapkan(n, M), m = new T.SkinnedMesh(r.geo[0], bahan(r, w, kepala)); m.bindMode = 'detached'; m.skeleton = sk; m.boundingSphere = r.geo[0].boundingSphere; m.castShadow = m.receiveShadow = true; m.userData.r = r; this.root.add(m); this.bagian.push(m); return m; };
-    pasang(d.k, { A: d.kA, K: d.K }, true); pasang(d.b, { A: d.A, B: d.B, K: d.K, M: d.M, motif: d.motif }); if (d.celemek && KT.celemek) { const c = KT.celemek(d.b, M); if (c) { const m = new T.SkinnedMesh(c.geo, c.mat); m.bindMode = 'detached'; m.skeleton = sk; m.boundingSphere = RAPI[d.b].geo[0].boundingSphere; m.castShadow = m.receiveShadow = true; this.root.add(m); this.kain = m; } }
+    this.sandar = new T.Vector4(0, 0, 0, 1); this.tahan = 0; this.root = new T.Group(); this.root.scale.set(d.t * d.l, d.t, d.t * d.l); this.bagian = [];
+    const pasang = (n, w, kepala) => { const r = siapkan(n, M), m = new T.SkinnedMesh(r.geo[0], bahan(r, w, kepala, this.sandar)); m.bindMode = 'detached'; m.skeleton = sk; m.boundingSphere = r.geo[0].boundingSphere; m.castShadow = m.receiveShadow = true; m.userData.r = r; this.root.add(m); this.bagian.push(m); return m; };
+    pasang(d.k, { A: d.kA, K: d.K }, true); pasang(d.b, { A: d.A, B: d.B, K: d.K, M: d.M, motif: d.motif, rapat: d.k === 'kFA06' ? .02 : 0 }); if (d.celemek && KT.celemek) { const c = KT.celemek(d.b, M); if (c) { const m = new T.SkinnedMesh(c.geo, c.mat); m.bindMode = 'detached'; m.skeleton = sk; m.boundingSphere = RAPI[d.b].geo[0].boundingSphere; m.castShadow = m.receiveShadow = true; this.root.add(m); this.kain = m; } }
     this.muka = RAPI[d.k].I.muka; this.seed = mulai ?? Math.random() * 100; this.t = this.seed; this.klip = null; this.f = 0; this.fT = .3; this.kait = []; this.tg = [0, 1].map(() => ({ on: 0, w: 0, p: [0, 1, .3], q: null, kutub: null, jari: null, jw: 0, laju: 7 })); this.kaki = null; this.bungkuk = this.miring = this.toleh = this.tunduk = 0; this.mBungkuk = this.mPutar = 0; this.lihat = null; this.kedip = 2 + Math.random() * 3; this.bicara = 0; this.rahang = 0; this.tinggi = 0; this.jongkok = 0; this.lod = 0; this.x = this.z = this.h = 0; this.y = 0;
     this.gerak = null; if (d.peci) { this.peci = KT.peci(M, d.k); this.pasangkan(6, this.peci, true); }
   }

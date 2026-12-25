@@ -49,7 +49,7 @@ class Lakon {
   /* ---------- tiap gambar ---------- */
   gambar(dt, kec) {
     const a = this.a, o = this.o, P = this.P; if (dt <= 0) dt = 1e-4; this.dt = dt; this.kec = kec; const cepat = max(1, kec); this.lj = min(cepat, 2.4); this.c += dt * this.lj; this.kp = 1 - exp(-dt * 18 * min(4, cepat)); this.tunda.length = 0; this.maju = 0; this.dipegang = -1;
-    const M = this.mau = { b: 0, p: 0, j: 0, t: 0 }; o.lihat = null; o.bicara = 0; o.mRahang = 0; o.kaki = null; o.tinggi = 0; o.gx = 0; o.gz = 0; o.kLihat = 4; this.dasar = null; let pose = a.pose; const alih = ALIH.has(pose), tx = a.x + (alih ? 0 : this.ox), tz = a.z + (alih ? 0 : this.oz); if (pose !== 'helmLepas' && pose !== 'helmPakai') this.pakaiHelm(!!a.helm);
+    const M = this.mau = { b: 0, p: 0, j: 0, t: 0 }; o.lihat = null; o.bicara = 0; o.mRahang = 0; o.kaki = null; o.tinggi = 0; o.gx = 0; o.gz = 0; o.kLihat = 4; o.tahan = 0; this.dasar = null; let pose = a.pose; const alih = ALIH.has(pose), tx = a.x + (alih ? 0 : this.ox), tz = a.z + (alih ? 0 : this.oz); if (pose !== 'helmLepas' && pose !== 'helmPakai') this.pakaiHelm(!!a.helm);
     // posisi menyusul simulasi dengan lembut
     const k = 1 - exp(-dt * (alih ? 30 : 9) * cepat), x0 = this.x, z0 = this.z; if (hypot(tx - this.x, tz - this.z) > max(2.5, cepat * .5)) { this.x = tx; this.z = tz; } else { this.x += (tx - this.x) * k; this.z += (tz - this.z) * k; }
     const dx = this.x - x0, dz = this.z - z0, dj = hypot(dx, dz); this.v += (min(dj / dt, 12) - this.v) * min(1, dt * 12); const vs = this.v / cepat, jalan = !alih && this.v > .13 && pose !== 'sit'; this.jalan = jalan; const h0 = this.h; this.h = belok(this.h, jalan && pose === 'walk' && dj > 1e-4 && !a.muka ? atan2(dx, dz) : a.h, 1 - exp(-dt * (jalan ? 9 : 7) * min(cepat, 4)));
@@ -64,7 +64,7 @@ class Lakon {
     if (!jalan && !alih && !this.dasar && !this.klipSendiri) o.ganti('diam', { f: .28, t: this.seed * 9 }); else if (this.dasar && !jalan) o.ganti(this.dasar, { f: .35, t: this.seed * 6 }); if (!jalan && !this.klipSendiri) o.t += dt * min(1.3, this.lj); this.klipSendiri = false;
     if (a.tas) { this.o.capai(1, null2(this), KT.tangan(...GAYA.gantung[1]), 'genggam', { kp: this.kp, laju: 6 }); this.pg[1] = [.085, .05]; this.tempel(1, P.pinjam('tas'), [0, .285, 0], 0, 0, .3); }
     o.mBungkuk = M.b; o.mPutar = M.p; o.mTunduk = M.t; o.jongkok += (M.j - o.jongkok) * (1 - exp(-dt * 7 * min(3, cepat))); this.mj += (this.maju - this.mj) * (1 - exp(-dt * 6)); o.gz += this.mj;
-    o.hitung(dt); for (const f of this.tunda) f();
+    o.sandar.z += (o.tahan - o.sandar.z) * min(1, dt * 8 * min(3, cepat)); o.hitung(dt); for (const f of this.tunda) f();
   }
   pandangi(p) { const l = this.P.orang && this.P.orang.get(p.id); this.o.lihat = l ? [l.x, l.y + (l.a.seat || l.a.pose === 'sit' ? 1.13 : 1.5), l.z] : [p.x, Y + 1.45, p.z]; }
 
@@ -222,10 +222,10 @@ const LAKU = {
 
   /* ---------- pembeli ---------- */
   tarikKursi(l, u, d) { l.kursi(d.s, l.a.pose === 'dorongKursi'); }, dorongKursi(l, u, d) { l.kursi(d.s); },
-  turun(l, u) { l.berpindah('turun', u, l.o.d.g === 'm' ? [.1, 2.2] : [1, 4.4], -1); const s = l.a.d.s; l.o.lihat = u < .35 ? [s.x, Y + .5, s.z] : null; },
-  naik(l, u) { l.berpindah('naik', u, l.o.d.g === 'm' ? [.5, 2.1] : [1.2, 2.8], 1); },
-  geser(l) { l.duduk(); for (const s of [0, 1]) l.raih(s, l.badan(s ? -.2 : .2, .5, .06), 'gantung', 0, 'genggam', { laju: 6 }); l.mau.b = .12; },
-  sit(l) { const g = l.a.g; l.duduk(); if (g && g.st === 'eat' && l.a.seat) l.makan(); else l.diKursi(); },
+  turun(l, u) { l.sandaran(l.a.d.s); l.berpindah('turun', u, l.o.d.g === 'm' ? [.1, 2.2] : [1, 4.4], -1); const s = l.a.d.s; l.o.lihat = u < .35 ? [s.x, Y + .5, s.z] : null; },
+  naik(l, u) { l.sandaran(l.a.d.s); l.berpindah('naik', u, l.o.d.g === 'm' ? [.5, 2.1] : [1.2, 2.8], 1); },
+  geser(l) { l.duduk(); l.sandaran(l.a.d.s); for (const s of [0, 1]) l.raih(s, l.badan(s ? -.2 : .2, .5, .06), 'gantung', 0, 'genggam', { laju: 6 }); l.mau.b = .12; },
+  sit(l) { const g = l.a.g; l.duduk(); l.sandaran(l.a.seat || l.a.kursi); if (g && g.st === 'eat' && l.a.seat) l.makan(); else l.diKursi(); },
   /* menunggu, antre, memesan, membayar */
   tunggu(l) {
     const a = l.a, g = a.g, o = l.o; if (g && g.stage && a.i === 0) return l.dimeja(g); const q = l.c / (9 + l.seed * 6) + l.seed * 7, n = floor(q) % 5;
@@ -249,6 +249,8 @@ Object.assign(Lakon.prototype, {
   piring(m, Z, s) { return tegak(m, Z[0], Z[1], Z[2], s.h, 0, 0, PI); },
   /* satu tangan menarik atau mendorong sandaran kursi */
   kursi(s) { const t = this.P.L.meja[s.t], r = .64 + s.geser * s.tarik + .26, W = [t.x + cos(s.ang) * r, Y + .86, t.z + sin(s.ang) * r], k = this.ke(W), q = k[0] > 0 ? 0 : 1; this.raih(q, W, 'atas', 0, 'genggam'); if (abs(k[0]) < .16) this.raih(1 - q, [W[0] + (q ? 1 : -1) * cos(this.h) * .2, W[1], W[2] - (q ? 1 : -1) * sin(this.h) * .2], 'atas', 0, 'genggam'); this.mau.b = .24; this.o.lihat = [s.x, Y + .5, s.z]; },
+  /* bidang sandaran kursi s dalam ruang orang; bahan() di orang.js menahan kain dan punggung di depannya */
+  sandaran(s) { if (!s || s.tarik == null) return; const t = this.P.L.meja[s.t], r = .64 + s.geser * s.tarik, k = this.ke([t.x + cos(s.ang) * r, Y, t.z + sin(s.ang) * r]), o = this.o, d = o.d; o.tahan = 1; o.sandar.x = (k[2] + (s.dalam ? -.043 : -.069)) / (d.t * d.l); o.sandar.y = -.215 / d.l; o.sandar.w = (s.dalam ? .91 : .86) / d.t; },
   /* klip duduk/berdiri: gerak akar klip dicocokkan dengan jarak kursi */
   berpindah(n, u, [t0, t1], arah) { const o = this.o, K = o.ganti(n, { f: .22, t: t0 }), S = KT.akarZ(K, t0), E = KT.akarZ(K, t1); o.t = t0 + (t1 - t0) * u; const A = KT.akarZ(K, o.t), k = (A - S) / (E - S || 1); o.gz = -A + arah * (k - u) * .43 / (o.d.t * o.d.l); this.klipSendiri = true; },
   duduk() { this.dasar = 'duduk' + (1 + floor(this.seed * 5.99)); },

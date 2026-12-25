@@ -33,6 +33,8 @@ Berkas di folder ini dibuat dari [Microsoft Rocketbox Avatar Library](https://gi
 ## Yang diubah
 
 - Kepala dan badan dipisah supaya bisa dipasangkan, lalu disederhanakan menjadi tiga tingkat kerincian.
-- Tekstur diperkecil. Warna kulit, rambut, dan pakaian bisa diganti saat simulasi berjalan. Tato dan kuncir pada satu model dihapus.
+- Lapisan pakaian yang tersembunyi digeser ke dalam, paling jauh 2,4 cm, dan dibuang pada versi sederhana, supaya tidak menembus baju luar saat orangnya duduk atau berjalan.
+- Tekstur diperkecil. Warna kulit, rambut, dan pakaian bisa diganti saat simulasi berjalan.
+- Pada Male_Adult_09, tato dan kuncir dihapus, dan gambar di kausnya diganti kain polos. Rumbai kerudung Female_Adult_06 diganti tepi berkelim.
 - Rekaman gerak dipotong dan disimpan pada 15 gambar per detik.
 - Celemek (`c*.js`), peci, helm, dan motif batik dibuat sendiri untuk proyek ini. Gerakan menyeduh, menarik teh, menyapu, dan membawa nampan juga disusun sendiri di `js/lakon.js`.
