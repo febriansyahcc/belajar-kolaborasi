@@ -206,7 +206,7 @@ const halus = (a, b, t) => { t = max(0, min(1, (t - a) / (b - a))); return t * t
 class Sim {
   constructor(cfg, opt = {}) {
     this.cfg = Object.assign({}, DEFAULTS, cfg);
-    let s = (opt.seed ?? Math.floor(Math.random() * 1e9)) >>> 0;
+    let s = (opt.seed ?? Math.floor(Math.random() * 1e9)) >>> 0; this.benih = s;
     this.rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
     this.L = opt.tata || new Tata(this.cfg.susun, { tirai: !!this.cfg.tirai }); this.S = this.L.SPOT;
     this.play = !!opt.play; this.auto = !!opt.auto; this.tgl = tanggal(this.cfg.bulan); this.t = T0; this.phase = 'setup'; this.id = 1; this.ev = [];

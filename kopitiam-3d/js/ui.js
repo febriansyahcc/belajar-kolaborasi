@@ -151,8 +151,8 @@ function ambilKendali() {
   const s = G.sim, w = s.workers[0]; s.play = true; s.auto = false; w.kendali = true; w.otomatis = 0; jual = new KT.Penjual(G, { aksi: i => { if (jual.dekat && jual.dekat[i]) kerjakan(jual.dekat[i].id); }, pandang: () => ACT.pandang(), otomatis: () => ACT.jalan(), ubah: () => { dock(); panel(true); } }); jual.yaw = w.h; G.kontrol = jual;
   $('aksi').hidden = false; $('tuas').hidden = !sentuh; $('bantu').hidden = false; $('app').classList.add('jual'); alami = true; $('c').focus({ preventScroll: true });
 }
-function begin(m) {
-  audio(); lepasKendali(); if (geser) tutupTata(); mode = m; pos = brew = null; sig = ''; A = []; G.sim = new KT.Sim(cfg, { play: m === 'play' }); G.paused = false; setSpeed(20);
+function begin(m, lanjut) {
+  audio(); lepasKendali(); if (geser) tutupTata(); mode = m; pos = brew = null; sig = ''; A = []; { const s = new KT.Sim(cfg, { play: m === 'play' && !lanjut, seed: lanjut ? lanjut.benih : undefined }); if (lanjut) { let n = 0; while (s.t < lanjut.t && s.phase !== 'done' && n++ < 2e5) s.step(.5); s.ev.length = 0; } G.sim = s; } G.paused = false; setSpeed(20);
   $('start').hidden = true; for (const i of ['hud', 'dock']) $(i).hidden = false; $('cams').hidden = m === 'play'; $('app').classList.remove('wide'); if (m === 'play') ambilKendali(); else G.setView('depan'); cams(); dock(); hud(); panel(true);
 }
 function preview() { mode = null; const s = new KT.Sim(cfg, { seed: 5 }); while (s.t < 7.62 * 3600) s.step(.5); s.ev.length = 0; G.sim = s; setSpeed(1); G.paused = false; }
@@ -230,7 +230,7 @@ function settings() {
   <div class="foot"><button data-act="reset">Kembalikan awal</button><button data-act="x">Batal</button><button class="main" data-act="save">Simpan dan mulai hari baru</button></div>`;
   fillCfg(); $('cfg').showModal(); $('cfg').scrollTop = 0;
 }
-$('cfg').addEventListener('close', () => { G.paused = false; if (mode && !geser) dock(); });
+$('cfg').addEventListener('close', () => { G.paused = false; tokoh(); if (mode && !geser) dock(); });
 function fillCfg() { F.forEach(([k]) => $('f-' + k).value = cfg[k]); $('f-tirai').value = cfg.tirai; $('f-bulan').value = cfg.bulan; $('f-spill').value = cfg.spill; for (const k in M) { $('f-p-' + k).value = cfg.price[k]; $('f-h-' + k).value = cfg.hpp[k]; } }
 function readCfg() { F.forEach(([k, , t]) => cfg[k] = t === 'text' ? $('f-' + k).value.trim() || KT.DEFAULTS.nama : +$('f-' + k).value); cfg.tirai = +$('f-tirai').value; cfg.bulan = +$('f-bulan').value; cfg.spill = +$('f-spill').value; for (const k in M) { cfg.price[k] = +$('f-p-' + k).value; cfg.hpp[k] = +$('f-h-' + k).value; } simpanCfg(); }
 const simpanCfg = () => { const { susun, ...c } = cfg; try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) {} };
@@ -243,11 +243,23 @@ function tuasHP() {
   t.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; t.setPointerCapture(id); set(e); }); t.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); }); const up = e => { if (e.pointerId !== id) return; id = null; k.style.transform = ''; if (jual) jual.tuas = [0, 0]; }; t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up); t.addEventListener('contextmenu', e => e.preventDefault());
 }
 
+/* ---- halaman dimuat ulang karena ada versi baru: lanjut dari jam yang sama ---- */
+const isian = () => [...document.querySelectorAll('#fcfg input, #fcfg select')].filter(e => e.id);
+const keadaan = () => G ? { mode, benih: G.sim.benih, t: G.sim.t, alami, laju: G.speed, view: G.view, isi: geser ? geser.isi : null, draf: $('cfg').open ? isian().map(e => [e.id, e.value]) : null } : {};
+function lanjutkan(d) {
+  if (!d) return; try {
+    if (d.mode === 'auto' || d.mode === 'play') { begin(d.mode, d); if (d.mode === 'auto') { G.setView(d.view, true); if (d.alami) ACT.alami(); else ACT.speed({ dataset: { v: d.laju } }); } if (G.sim.phase === 'done') events([{ type: 'done' }]); cams(); dock(); }
+    else if (d.mode === 'geser' && Array.isArray(d.isi)) { bukaTata(); geser.isi = d.isi; geser.bangun(); }
+    if (d.draf) { ACT.set(); const E = isian(); for (const [k, v] of d.draf) { const e = E.find(x => x.id === k); if (e) e.value = v; } }
+  } catch (e) { console.error(e); }
+}
+
 /* ---- mulai ---- */
 setTimeout(async () => {
   try { await Promise.race([Promise.all(['40px "Alfa Slab One"', '40px "Archivo Black"', '700 40px "Be Vietnam Pro"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
   const N = KT.DAFTAR_ORANG, U = KT.ORANG_UTAMA; if ((await KT.muatOrang(N.slice(0, U), 'orang/', q => { $('loadmsg').textContent = `Memanggil karyawan dan pembeli… ${Math.round(q * 100)}%`; })).includes(false)) { $('loadmsg').textContent = 'Berkas orang gagal dimuat. Periksa koneksi, lalu muat ulang halaman ini.'; return; }
   try { G = KT.G = KT.start($('c'), cfg, { frame, events, laju }); } catch (e) { console.error(e); $('loadmsg').textContent = 'Perangkat ini tidak bisa menampilkan 3D (WebGL). Coba Chrome atau Safari versi terbaru.'; return; }
   $('bantu').innerHTML = sentuh ? 'Tuas kiri untuk berjalan. Geser layar untuk menoleh. Tombol di kanan untuk bekerja.' : '<b>W A S D</b> berjalan, <b>Shift</b> lari<br>Seret tetikus untuk menoleh<br><b>E</b> kerjakan, <b>V</b> ganti pandangan'; tokoh(); tuasHP(); preview(); G.go(); KT.muatOrang(N.slice(U), 'orang/').then(() => { for (const n of N) if (n !== 'gerak' && KT.orangSiap(n)) KT.siapkanOrang(n, G.M); }); $('load').hidden = true; $('start').hidden = false; document.fonts?.ready.then(() => G.refresh());
+  const h = window.claude?.hot; h?.snapshot?.(keadaan); if (h?.ready) h.ready(lanjutkan); else lanjutkan(h?.data);
 }, 30);
 }
