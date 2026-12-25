@@ -33,7 +33,8 @@ Berkas di folder ini dibuat dari [Microsoft Rocketbox Avatar Library](https://gi
 ## Yang diubah
 
 - Kepala dan badan dipisah supaya bisa dipasangkan, lalu disederhanakan menjadi tiga tingkat kerincian.
-- Lapisan pakaian yang tersembunyi digeser ke dalam, paling jauh 2,4 cm, dan dibuang pada versi sederhana, supaya tidak menembus baju luar saat orangnya duduk atau berjalan.
+- Lapisan pakaian yang tersembunyi digeser ke dalam, paling jauh 4 cm, dan dibuang pada versi sederhana, supaya tidak menembus baju luar saat orangnya duduk atau berjalan.
+- Pengaruh tulang pada kerudung Female_Adult_06 dan gamis Female_Adult_10 diratakan supaya lipatannya halus. Bagian tunik Female_Adult_06 yang tertutup kerudung dibuat bergerak bersama kerudung itu, dan yang tidak pernah terlihat dibuang.
 - Tekstur diperkecil. Warna kulit, rambut, dan pakaian bisa diganti saat simulasi berjalan.
 - Pada Male_Adult_09, tato dan kuncir dihapus, dan gambar di kausnya diganti kain polos. Rumbai kerudung Female_Adult_06 diganti tepi berkelim.
 - Rekaman gerak dipotong dan disimpan pada 15 gambar per detik.
