@@ -15,7 +15,7 @@ const DRINKS = ['o', 'susu', 'es', 'teh'];
 const CAP = { brew: 4, toast: 3, egg: 4 };
 
 const DEFAULTS = {
-  nama: 'Kopi Tiam Pagi', arah: 90, pelanggan: 50, staf: 1, qris: 40, spill: 1,
+  nama: 'Kopi Tiam Pagi', tirai: 0, bulan: 0, pelanggan: 50, staf: 1, qris: 40, spill: 1,
   sewa: 16000000, gaji: 3489893, hari: 26, util: 40000,
   price: Object.fromEntries(Object.entries(MENU).map(([k, m]) => [k, m.price])),
   hpp: Object.fromEntries(Object.entries(MENU).map(([k, m]) => [k, m.hpp]))
@@ -26,7 +26,7 @@ const HOURS = [.17, .31, .27, .15, .10];
 
 /* ---------- tata letak ---------- */
 const TABLES = [
-  { x: -1.05, z: 4.0,  a: [45, 135, 225, 315] },
+  { x: -1.05, z: 3.9,  a: [45, 135, 225, 315] },
   { x: 1.05,  z: 2.5,  a: [45, 135, 225, 315] },
   { x: -1.05, z: 0.98, a: [0, 120, 240] }
 ];
@@ -46,6 +46,30 @@ const SPOT = {
   egg: [-1.45, -2.22, Math.PI], wash: [-.4, -4.1, Math.PI], store: [1.25, -2.6, Math.PI], door: [1.2, .45, Math.PI]
 };
 const STORE = i => ({ x: 1.38, z: -1.0 - i * .8 });
+
+/* ---------- lokasi: bekas Terminal Bintoro, Demak ----------
+   Muka kios menghadap Jl. Diponegoro. Azimut 62 derajat diukur dari garis pada citra peta. +x mengarah ke Jl. Sultan Fatah. */
+const LOK = { lat: -6.8985812, lon: 110.6355736, arah: 62 };
+const KIOS = Array.from({ length: 10 }, (_, i) => (i - 5) * 4), MILIK = 5; // kios ke-5 dari sisi Jl. Sultan Fatah
+function sunPos(date, sec) { // jam WIB -> tinggi & azimut matahari (derajat)
+  const PI = Math.PI, r = PI / 180, n = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / 864e5);
+  const B = 2 * PI * (n - 81) / 364, eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B), dec = 23.45 * r * Math.sin(2 * PI * (284 + n) / 365), lat = LOK.lat * r;
+  const H = ((sec / 60 + eot + 4 * (LOK.lon - 105)) / 4 - 180) * r, sa = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H), alt = Math.asin(sa);
+  let az = Math.acos(Math.max(-1, Math.min(1, (Math.sin(dec) - sa * Math.sin(lat)) / (Math.cos(alt) * Math.cos(lat))))); if (H > 0) az = 2 * PI - az; return { alt: alt / r, az: az / r };
+}
+const sunVec = p => { const r = (p.az - LOK.arah) * Math.PI / 180, e = p.alt * Math.PI / 180; return [-Math.sin(r) * Math.cos(e), Math.sin(e), Math.cos(r) * Math.cos(e)]; };
+const tanggal = bulan => bulan ? new Date(new Date().getFullYear(), bulan - 1, 21) : new Date();
+// Tirai gulung: sisi depan (z) dan sisi tenggara (x), turun sampai 75 cm dari lantai
+const TIRAI = { z: 4.88, x: -1.97, x0: -1.97, x1: 1.0, z0: 1.0, bawah: .75, atas: 2.7 };
+/* Apakah kepala orang duduk (1,15 m) kena matahari langsung? Pohon dan bangunan seberang tidak dihitung. */
+function kenaMatahari(seat, v, payung, tirai) {
+  if (v[1] < .05 || v[2] <= 0) return false; const x = seat.x, y = 1.15, z = seat.z, hit = (t) => [x + v[0] * t, y + v[1] * t, z + v[2] * t];
+  let q = hit((3.7 - y) / v[1]); if (q[2] < 1.05) return false; // atap dan tritisan
+  if (payung) for (const [h, r] of [[2.1, .9], [2.3, .5]]) { q = hit((h - y) / v[1]); if (TABLES.some(t => Math.hypot(q[0] - t.x, q[2] - t.z) < r)) return false; }
+  if (tirai) { q = hit((TIRAI.z - z) / v[2]); if (q[0] > TIRAI.x0 && q[0] < TIRAI.x1 && q[1] > TIRAI.bawah && q[1] < TIRAI.atas) return false;
+    if (v[0] < 0) { q = hit((TIRAI.x - x) / v[0]); if (q[2] > TIRAI.z0 && q[2] < TIRAI.z && q[1] > TIRAI.bawah && q[1] < TIRAI.atas) return false; } }
+  return true;
+}
 
 /* ---------- navigasi A* pada grid 20 cm ---------- */
 const G = .2, GX = -16, GZ = -5, GW = 160, GH = 68;
@@ -83,7 +107,9 @@ function clear(ax, az, bx, bz) {
   for (let k = 0; k <= n; k++) { const [i, j] = cell(ax + (bx - ax) * k / n, az + (bz - az) * k / n); if (cost[j * GW + i] !== 1) return false; }
   return true;
 }
-const cache = new Map();
+const cache = new Map(), selTirai = [];
+for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const x = GX + (i + .5) * G, z = GZ + (j + .5) * G; if ((x > -2.05 && x < 1.45 && z > 4.75 && z < 5.02) || (x > -2.25 && x < -1.85 && z > 0 && z < 5.02)) selTirai.push([j * GW + i, cost[j * GW + i]]); }
+function pasangTirai(on) { for (const [n, c] of selTirai) cost[n] = on ? 255 : c; cache.clear(); } // orang memutar lewat bukaan kanan
 function findPath(x0, z0, x1, z1) {
   const s = freeCell(x0, z0), e = freeCell(x1, z1), key = s * 20000 + e;
   let cells = cache.get(key);
@@ -119,14 +145,13 @@ function findPath(x0, z0, x1, z1) {
 
 /* ---------- lintasan motor ---------- */
 function motorPath(slot, out) {
-  const L = 10.2, P = [], x = slot.x;
+  const L = 10.2, P = [], x = slot.x; let n0 = 0;
   const bez = (a, b, c, d, n) => { for (let k = 1; k <= n; k++) { const t = k / n, u = 1 - t; P.push([u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0], u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1]]); } };
   if (!out) { P.push([x - 34, L]); P.push([x - 4, L]); bez([x - 4, L], [x - 1.2, L], [x, L - .3], [x, 8.1], 14); P.push([x, slot.z]); }
-  else { P.push([x, slot.z]); P.push([x, 7.4]); bez([x, 7.4], [x, 9.2], [x - .5, L - .2], [x - 2.0, L], 12); }
-  const pts = P.map(p => ({ x: p[0], z: p[1], s: 0 })); let s = 0;
-  for (let i = 1; i < pts.length; i++) { s += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); pts[i].s = s; }
-  return { pts, len: s };
+  else { P.push([x, slot.z]); P.push([x, 7.4]); bez([x, 7.4], [x, 9.2], [x - .5, L - .2], [x - 2.0, L], 12); n0 = P.length; P.push([22, L]); bez([22, L], [27, L], [29.5, 7], [29.5, 2], 10); P.push([29.5, -45]); }
+  const path = lintasan(P); path.mundur = n0 ? path.pts[n0 - 1].s : 0; return path;
 }
+function lintasan(titik) { const pts = titik.map(p => ({ x: p[0], z: p[1], s: 0 })); let s = 0; for (let i = 1; i < pts.length; i++) { s += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); pts[i].s = s; } return { pts, len: s }; }
 function along(p, s) {
   const a = p.pts; let i = 1; while (i < a.length - 1 && a[i].s < s) i++;
   const A = a[i - 1], B = a[i], k = Math.max(0, Math.min(1, (s - A.s) / (B.s - A.s || 1)));
@@ -139,15 +164,15 @@ class Sim {
     this.cfg = Object.assign({}, DEFAULTS, cfg);
     let s = (opt.seed ?? Math.floor(Math.random() * 1e9)) >>> 0;
     this.rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-    this.play = !!opt.play; this.t = T0; this.phase = 'setup'; this.id = 1; this.ev = [];
-    this.w = { door: 0, lamp: 0, flame: 0, water: 28, kas: 0, roti: 0, gelas: 0, sign: 0, sapu: 0 };
+    this.play = !!opt.play; this.tgl = tanggal(this.cfg.bulan); pasangTirai(!!this.cfg.tirai); this.t = T0; this.phase = 'setup'; this.id = 1; this.ev = [];
+    this.w = { door: 0, lamp: 0, flame: 0, water: 28, kas: 0, roti: 0, gelas: 0, sign: 0, sapu: 0, tirai: 0 };
     this.furn = TABLES.map(() => ({ table: { st: 'in' }, chairs: { st: 'in' }, umb: { st: 'in', open: 0 } }));
     this.seats = SEATS.map(s => ({ ...s, g: null, dirty: false, items: [] }));
     this.slots = SLOTS.map(s => ({ ...s, m: null }));
     this.workers = [];
     for (let i = 0; i < 1 + this.cfg.staf; i++) this.workers.push({ id: 'w' + i, i, staff: true, name: i ? 'Karyawan ' + i : 'Anda', x: 1.9 + i * .7, z: 1.6 + i * .4, h: Math.PI, path: [], q: [], pose: 'stand', v: 1.25, look: i });
     this.people = []; this.groups = []; this.motors = []; this.queue = []; this.tickets = []; this.gelas = 0;
-    this.stats = { rev: 0, hpp: 0, cust: 0, trx: 0, lost: {}, lostN: 0, waits: [], rate: [], items: {}, hour: [0, 0, 0, 0, 0], tunai: 0, qris: 0, peakMotor: 0, peakSeat: 0, peakQueue: 0, dine: 0, away: 0 };
+    this.stats = { rev: 0, hpp: 0, cust: 0, trx: 0, lost: {}, lostN: 0, waits: [], rate: [], items: {}, hour: [0, 0, 0, 0, 0], tunai: 0, qris: 0, peakMotor: 0, peakSeat: 0, peakQueue: 0, panas: HOURS.map(() => [0, 0]), dine: 0, away: 0 };
     this.tx = []; this.jobs = this.makeSetup(); this.arrivals = this.makeArrivals(); this.arrived = 0;
     if (!this.play) this.jobs.forEach(j => j.armed = true);
   }
@@ -186,6 +211,7 @@ class Sim {
       { k: 'sapu', n: 'Sapu teras', need: ['door'], q: () => [{ go: [-1, 4.4] }, { wait: 105, pose: 'sweep', face: 1 }, { go: [.8, 3.8] }, { wait: 105, pose: 'sweep', face: 0 }, { go: [-1, 2.6] }, { wait: 105, pose: 'sweep', face: 0 }, { go: [1, 1] }, { wait: 105, pose: 'sweep', face: 0 }, { fn: () => W.sapu = 1 }] },
       { k: 'meja', n: 'Keluarkan 3 meja dan 11 kursi', need: ['sapu'], q: w => { const q = []; F.forEach((f, i) => q.push(...S.trip(w, f.table, 'table', i, false), ...S.trip(w, f.chairs, 'chairs', i, false))); return q; } },
       { k: 'payung', n: 'Pasang dan buka 3 payung', need: ['meja'], q: w => { const q = []; F.forEach((f, i) => q.push(...S.trip(w, f.umb, 'umb', i, false), { wait: 20, pose: 'lift', tick: p => f.umb.open = p })); return q; } },
+      ...(S.cfg.tirai ? [{ k: 'tirai', n: 'Turunkan tirai gulung', need: ['payung'], q: () => [{ go: [-.9, 4.5] }, { wait: 40, pose: 'lift', face: 0, tick: p => W.tirai = p * .5 }, { go: [-1.6, 2.6] }, { wait: 40, pose: 'lift', face: -Math.PI / 2, tick: p => W.tirai = .5 + p * .5 }] }] : []),
       { k: 'roti', n: 'Isi etalase roti dan srikaya', need: ['lamp'], q: () => at(SPOT.pickup, 540, 'work', p => W.roti = p) },
       { k: 'kas', n: 'Hitung uang kembalian, pasang QRIS', need: ['lamp'], q: () => at(SPOT.cashier, 300, 'work', p => W.kas = p) },
       { k: 'sign', n: 'Pasang papan menu di depan', need: ['payung'], q: () => [{ go: [1.7, 4.5] }, { wait: 25, pose: 'work', face: 0 }, { fn: () => W.sign = 1 }] }
@@ -196,7 +222,7 @@ class Sim {
   makePack() {
     const W = this.w, F = this.furn, S = this;
     const j = [
-      { k: 'p1', n: 'Tutup dan masukkan payung', q: w => { const q = []; F.forEach((f, i) => q.push({ go: S.tableSide(i) }, { wait: 15, pose: 'lift', face: S.faceTable(i), tick: p => f.umb.open = 1 - p }, ...S.trip(w, f.umb, 'umb', i, true))); return q; } },
+      { k: 'p1', n: S.cfg.tirai ? 'Gulung tirai, masukkan payung' : 'Tutup dan masukkan payung', q: w => { const q = S.cfg.tirai ? [{ go: [-.9, 4.5] }, { wait: 40, pose: 'lift', face: 0, tick: p => W.tirai = 1 - p }] : []; F.forEach((f, i) => q.push({ go: S.tableSide(i) }, { wait: 15, pose: 'lift', face: S.faceTable(i), tick: p => f.umb.open = 1 - p }, ...S.trip(w, f.umb, 'umb', i, true))); return q; } },
       { k: 'p2', n: 'Cuci alat, matikan kompor', q: () => [{ go: SPOT.egg }, { wait: 20, pose: 'work', face: Math.PI }, { fn: () => { W.flame = 0; } }, { go: SPOT.wash }, { wait: 420, pose: 'work', face: Math.PI }, { fn: () => { W.gelas = .4; W.roti = 0; } }] },
       { k: 'p3', n: 'Masukkan meja dan kursi', need: ['p1'], q: w => { const q = [{ go: [1.6, 4.4] }, { fn: () => W.sign = 0 }]; F.forEach((f, i) => q.push(...S.trip(w, f.chairs, 'chairs', i, true), ...S.trip(w, f.table, 'table', i, true))); return q; } },
       { k: 'p4', n: 'Hitung kas dan cocokkan catatan', need: ['p2'], q: () => [{ go: SPOT.cashier }, { wait: 240, pose: 'work', face: 0 }, { fn: () => W.kas = 0 }] },
@@ -259,7 +285,8 @@ class Sim {
     this.stepQueue();
     for (const tk of this.tickets) for (const it of tk.items) if (it.st === 'wait' && this.t >= it.at) it.st = 'due';
     for (const w of this.workers) { if (!w.q.length) this.assign(w); const left = this.run(w, dt); if (!w.q.length && left > 0) this.move(w, 0); }
-    const s = this.stats;
+    const s = this.stats, jm = Math.floor((this.t - OPEN) / 3600);
+    if (this.t >= OPEN && jm < 5 && this.t >= (this.tSun || 0)) { this.tSun = this.t + 300; const v = sunVec(sunPos(this.tgl, this.t)); s.panas[jm][0] += SEATS.filter(q => kenaMatahari(q, v, this.furn[0].umb.open > .5, this.w.tirai > .9)).length; s.panas[jm][1]++; }
     s.peakQueue = Math.max(s.peakQueue, this.queue.length);
     s.peakMotor = Math.max(s.peakMotor, this.slots.filter(x => x.m).length);
     s.peakSeat = Math.max(s.peakSeat, this.seats.filter(x => x.g).length);
@@ -355,9 +382,8 @@ class Sim {
       if (m.s >= m.path.len - .02) { m.s = m.path.len; m.st = 'park'; }
       Object.assign(m, along(m.path, Math.max(0, m.s))); if (m.st === 'park') m.h = Math.PI;
     } else if (m.st === 'out') {
-      const p = m.path; m.s += (m.s < p.len ? 1.1 : Math.min(8, 1.5 + (m.s - p.len) * .5)) * dt;
-      if (m.s < p.len) { const a = along(p, m.s); m.x = a.x; m.z = a.z; m.h = a.h + Math.PI; }
-      else { if (m.slot.m === m) m.slot.m = null; m.x = m.slot.x - 2 + (m.s - p.len); m.z = 10.2; m.h = Math.PI / 2; if (m.x > 40) m.st = 'gone'; }
+      const p = m.path, d = p.mundur; m.s += (m.s < d ? 1.1 : Math.min(8, 1.5 + (m.s - d) * .5)) * dt; const a = along(p, Math.max(0, m.s));
+      m.x = a.x; m.z = a.z; m.h = a.h + (m.s < d ? Math.PI : 0); if (m.s >= d && m.slot.m === m) m.slot.m = null; if (m.s >= p.len) m.st = 'gone';
     }
   }
   allocSeats(n) {
@@ -452,10 +478,10 @@ class Sim {
     const sewa = c.sewa / 12 / hari, gaji = c.gaji * c.staf / hari, tetap = sewa + gaji + c.util, kotor = s.rev - s.hpp;
     const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
     const perOrang = s.cust ? kotor / s.cust : 0;
-    return { ...s, sewa, gaji, util: c.util, tetap, kotor, bersih: kotor - tetap, wait: avg(s.waits), waitMax: Math.max(0, ...s.waits), rating: avg(s.rate), perOrang, bep: perOrang > 0 ? Math.ceil(tetap / perOrang) : null };
+    return { ...s, sewa, gaji, util: c.util, tetap, kotor, bersih: kotor - tetap, panasJam: s.panas.map(p => p[1] ? p[0] / p[1] : 0), wait: avg(s.waits), waitMax: Math.max(0, ...s.waits), rating: avg(s.rate), perOrang, bep: perOrang > 0 ? Math.ceil(tetap / perOrang) : null };
   }
 }
 
-root.KT = Object.assign(root.KT || {}, { MENU, DRINKS, DEFAULTS, TABLES, SEATS, SLOTS, SLOT_X, SPOT, STORE, Sim, findPath, T0, OPEN, CLOSE });
+root.KT = Object.assign(root.KT || {}, { MENU, DRINKS, DEFAULTS, TABLES, SEATS, LOK, KIOS, MILIK, TIRAI, sunPos, sunVec, tanggal, kenaMatahari, along, lintasan, SLOTS, SLOT_X, SPOT, STORE, Sim, findPath, T0, OPEN, CLOSE });
 if (typeof module !== 'undefined') module.exports = root.KT;
 })(typeof window !== 'undefined' ? window : globalThis);

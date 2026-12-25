@@ -32,6 +32,7 @@ function makeMaterials(low) {
   M.gloss = std({ vertexColors: true, roughness: .16, envMapIntensity: 1.1 });
   M.metal = std({ vertexColors: true, roughness: .42, metalness: .85 });
   M.cloth = std({ vertexColors: true, roughness: .95, side: T.DoubleSide });
+  M.atap = std({ vertexColors: true, roughness: .5, side: T.DoubleSide });
   M.glass = new T.MeshStandardMaterial({ color: 0xdfeef0, roughness: .05, metalness: 0, transparent: true, opacity: .2, depthWrite: false, side: T.DoubleSide });
   M.lampu = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0d0, emissiveIntensity: 0 });
   // plester cat
